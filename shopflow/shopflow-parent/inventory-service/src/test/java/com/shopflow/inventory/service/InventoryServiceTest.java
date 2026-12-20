@@ -2,6 +2,7 @@ package com.shopflow.inventory.service;
 
 import com.shopflow.inventory.exception.InsufficientStockException;
 import com.shopflow.inventory.model.ProductInventory;
+import com.shopflow.inventory.producer.InventoryEventProducer;
 import com.shopflow.inventory.repository.ProductInventoryRepository;
 import com.shopflow.inventory.dto.ReserveProductRequest;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,9 @@ class InventoryServiceTest {
 
     @Mock
     private ProductInventoryRepository repository;
+
+    @Mock
+    private InventoryEventProducer inventoryEventProducer;
 
     @InjectMocks
     private InventoryService inventoryService;

@@ -1,19 +1,23 @@
 package com.shopflow.payments.config;
 
-import com.shopflow.payments.event.OrderCreatedEvent;
+import com.shopflow.payments.event.InventoryReservedEvent;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
-import org.springframework.kafka.support.serializer.JsonDeserializer;
-import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.apache.kafka.common.TopicPartition;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.serializer.JsonDeserializer;
+import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.HashMap;
@@ -23,13 +27,23 @@ import java.util.Map;
 public class KafkaConfig {
 
     @Bean
-    public ConsumerFactory<String, OrderCreatedEvent> consumerFactory() {
-        JsonDeserializer<OrderCreatedEvent> deserializer =
-                new JsonDeserializer<>(OrderCreatedEvent.class, false);
+    public NewTopic paymentCompletedTopic() {
+        return new NewTopic(
+            "payment-completed",
+            1,
+            (short) 1
+        );
+    }
+
+    @Bean
+    public ConsumerFactory<String, InventoryReservedEvent> consumerFactory() {
+
+        JsonDeserializer<InventoryReservedEvent> deserializer =
+                new JsonDeserializer<>(InventoryReservedEvent.class, false);
 
         deserializer.addTrustedPackages("*");
-        Map<String, Object> props = new HashMap<>();
 
+        Map<String, Object> props = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
         props.put(ConsumerConfig.GROUP_ID_CONFIG, "payments-group");
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
@@ -42,10 +56,11 @@ public class KafkaConfig {
     }
 
     @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, OrderCreatedEvent> kafkaListenerContainerFactory() {
+    public ConcurrentKafkaListenerContainerFactory<String, InventoryReservedEvent> kafkaListenerContainerFactory() {
 
-        ConcurrentKafkaListenerContainerFactory<String, OrderCreatedEvent> factory =
+        ConcurrentKafkaListenerContainerFactory<String, InventoryReservedEvent> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
+
         factory.setConsumerFactory(consumerFactory());
         factory.setCommonErrorHandler(errorHandler());
 
@@ -56,12 +71,10 @@ public class KafkaConfig {
     public DefaultKafkaProducerFactory<String, Object> producerFactory() {
 
         Map<String, Object> props = new HashMap<>();
-        props.put(org.apache.kafka.clients.producer.ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
-            "localhost:9092");
-        props.put(org.apache.kafka.clients.producer.ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,
-            org.apache.kafka.common.serialization.StringSerializer.class);
-        props.put(org.apache.kafka.clients.producer.ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
-            org.springframework.kafka.support.serializer.JsonSerializer.class);
+
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
 
         return new DefaultKafkaProducerFactory<>(props);
     }
@@ -73,18 +86,16 @@ public class KafkaConfig {
 
     @Bean
     public DefaultErrorHandler errorHandler() {
-        // Retry twice with 2s delay
-        FixedBackOff backOff = new FixedBackOff(
-            2000L,
-            2L
-        );
 
-        // DLQ
+        FixedBackOff backOff = new FixedBackOff(2000L, 2L);
+
         return new DefaultErrorHandler(
-                    new DeadLetterPublishingRecoverer(kafkaTemplate(),
-                    (record, ex) 
-                        -> new TopicPartition(record.topic() + "-dlt", record.partition())),
-                            backOff
-                    );
+                new DeadLetterPublishingRecoverer(
+                        kafkaTemplate(),
+                        (record, ex) ->
+                                new TopicPartition(record.topic() + "-dlt", record.partition())
+                ),
+                backOff
+        );
     }
 }

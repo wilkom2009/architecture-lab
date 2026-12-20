@@ -27,7 +27,8 @@ public class Order {
 
     private BigDecimal price;
 
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private OrderStatus status;
 
     private LocalDateTime createdAt;
 

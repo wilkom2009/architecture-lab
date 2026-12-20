@@ -32,6 +32,5 @@ public class OrderRequest {
     @Positive(message = "Price must be greater than 0")
     private BigDecimal price;
 
-    @NotBlank(message = "Status is required")
     private String status;
 }

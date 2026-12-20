@@ -1,6 +1,6 @@
 package com.shopflow.payments.consumer;
 
-import com.shopflow.payments.event.OrderCreatedEvent;
+import com.shopflow.payments.event.InventoryReservedEvent;
 import com.shopflow.payments.service.PaymentService;
 import com.shopflow.payments.service.ProcessedEventService;
 import lombok.RequiredArgsConstructor;
@@ -11,20 +11,20 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class OrderCreatedConsumer {
+public class InventoryReservedConsumer {
 
     private final PaymentService paymentService;
     private final ProcessedEventService processedEventService;
 
     @KafkaListener(
-            topics = "order-created",
+            topics = "inventory-reserved",
             groupId = "payments-group")
-    public void consume(OrderCreatedEvent event) {
-        log.info("Order received : {} - event : {}", 
-            event.getOrderId(), 
-            event.getEventId());
+    public void consume(InventoryReservedEvent event) {
 
-        // kafaka at-least-once delivery mecanism / indopotency instructions follow (27-33)
+        log.info("Inventory reserved received : {} - {}",
+                event.getOrderId(),
+                event.getEventId());
+
         if (processedEventService.alreadyProcessed(event.getEventId())) {
             return;
         }
@@ -32,5 +32,4 @@ public class OrderCreatedConsumer {
         paymentService.processPayment(event);
         processedEventService.markAsProcessed(event.getEventId());
     }
-
 }

@@ -1,15 +1,17 @@
 package com.shopflow.payments.service;
 
-import com.shopflow.payments.event.OrderCreatedEvent;
+import com.shopflow.payments.event.InventoryReservedEvent;
+import com.shopflow.payments.event.PaymentCompletedEvent;
 import com.shopflow.payments.model.Payment;
 import com.shopflow.payments.model.PaymentStatus;
+import com.shopflow.payments.producer.PaymentEventProducer;
 import com.shopflow.payments.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.math.BigDecimal; 
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -17,14 +19,9 @@ import java.math.BigDecimal;
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
+    private final PaymentEventProducer paymentEventProducer;
 
-    public Payment processPayment(OrderCreatedEvent event) {
-
-        if (event.getPrice().compareTo(BigDecimal.valueOf(2000)) > 0) {
-            log.error("Payment gateway unavailable");
-            throw new RuntimeException("Payment gateway unavailable");
-        }
-        
+    public Payment processPayment(InventoryReservedEvent event) {
         Payment payment = Payment.builder()
                 .orderId(event.getOrderId())
                 .amount(event.getPrice())
@@ -33,8 +30,25 @@ public class PaymentService {
                 .build();
 
         Payment saved = paymentRepository.save(payment);
-        log.info("Payment saved with id {}", saved.getId());
-        return saved;
 
+        PaymentCompletedEvent completedEvent =
+                new PaymentCompletedEvent(
+                        UUID.randomUUID().toString(),
+                        event.getOrderId(),
+                        event.getCustomerName(),
+                        event.getProductName(),
+                        event.getQuantity(),
+                        event.getPrice()
+                );
+
+        paymentEventProducer.publishCompleted(completedEvent);
+
+        log.info(
+                "Payment saved with id {} and status COMPLETED",
+                saved.getId()
+        );
+
+        return saved;
     }
+
 }
