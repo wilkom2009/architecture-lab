@@ -36,6 +36,15 @@ public class KafkaConfig {
     }
 
     @Bean
+    public NewTopic paymentFailedTopic() {
+        return new NewTopic(
+            "payment-failed",
+            1,
+            (short) 1
+        );
+    }
+
+    @Bean
     public ConsumerFactory<String, InventoryReservedEvent> consumerFactory() {
 
         JsonDeserializer<InventoryReservedEvent> deserializer =
